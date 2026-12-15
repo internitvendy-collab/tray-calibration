@@ -22,21 +22,23 @@ flutter build apk --release
 
 The app remembers the last choice and its device settings but never connects automatically. To switch later, open **Calibrate** and tap **Change connection** (the swap icon in the top bar). USB and Bluetooth are the two real hardware links; Simulator is for practice.
 
-### Bluetooth (ESP32)
+### Bluetooth (Classic SPP)
 
-1. Turn on Bluetooth on the phone and power the ESP32 controller.
-2. Select **Bluetooth**, allow **Nearby devices** when Android asks, then tap **Scan for devices**. Select your ESP controller from the list.
-3. Tap **Connect**. No PIN is needed.
+1. Pair the controller in Android Bluetooth settings: `VendroidMachine` for the Nasta machine, or the SPP name of the measurement jig.
+2. Select **Bluetooth** and scan paired devices. The app chooses the protocol automatically: `VendroidMachine` uses the Nasta protocol; any other SPP name uses the measurement-jig protocol. There is no controller-type selection.
+3. Enter the machine ID. The Nasta machine also shows its **Auth password** (default `1234`); jig devices do not. Tap **Connect**.
 
-The app prefers the Nordic UART Service (NUS: service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, RX `6e400002-b5a3-f393-e0a9-e50e24dcca9e`, TX `6e400003-b5a3-f393-e0a9-e50e24dcca9e`), but it is not limited to it. It also auto-detects HM-10 `FFE0/FFE1` and any service that has one writable characteristic and one notifying/indicating characteristic. Writes use response when available and fall back to without response. The app requests MTU 247 and writes up to `MTU - 3` bytes (20-byte chunks as a fallback); the ESP may reply with newline-terminated JSON or a complete JSON object. If the app connects but reports no JSON reply, the ESP firmware is not answering the protocol; check its UART service and its `get_config` reply.
+Keep the Nasta SPP name exactly `VendroidMachine`; the app uses that name to pick the protocol. Give a Bluetooth jig a distinct SPP name.
 
-On Android 11 or older, scanning also needs Location permission and Location services. The app requests the permission it needs; if scanning still finds nothing, check that Location is on.
+The app uses Bluetooth Classic SPP (RFCOMM), not BLE. The Nasta firmware speaks newline-terminated JSON (`DISPENSE`, `READ_RFID`). Jig devices speak the ASCII measurement protocol over the same SPP link. If the app connects but the controller does not answer, check the SPP name and the firmware. The BLE NUS firmware from earlier builds is not used by this app.
+
 
 ### USB
 
 1. Attach the controller to an Android phone that supports USB host/OTG. Use a USB data cable and an OTG adapter if needed.
-2. Select **USB**, choose the controller type, then select the controller. **Measurement jig (auto)** is the default at 9600 baud and detects the jig variant on connect; the other jig variants and the **Vendroid controller** JSON profile (115200) are also available. The baud is filled from the controller type and stays editable. Serial settings are 8N1, with no flow control.
-3. Tap **Connect** and allow USB access if Android asks. No PIN is needed. Jig profiles ask for a machine ID so points are stored per jig. The app retries the initial configuration read for up to five seconds after opening the serial port. The JSON controller uses UTF-8 JSON with one object per line; jig profiles use their ASCII firmware protocol.
+2. Select **USB** and select the controller. USB always uses the measurement-jig protocol at 9600 baud; Serial is 8N1 with no flow control. There is no controller-type selection.
+3. Tap **Connect** and allow USB access if Android asks. No PIN is needed; enter a machine ID so points are stored per jig. The app retries the initial configuration read for up to five seconds after opening the serial port. Jig devices use their ASCII firmware protocol.
+
 
 ### Simulator
 

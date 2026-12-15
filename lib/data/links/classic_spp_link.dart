@@ -30,7 +30,8 @@ class ClassicSppLink implements MachineLink {
     if (_address.isEmpty) throw LinkIssue.bluetoothNotFound;
     final serial = FlutterBluetoothSerial.instance;
     try {
-      if (!await serial.ensurePermissions()) throw LinkIssue.bluetoothPermission;
+      if (!await serial.ensurePermissions())
+        throw LinkIssue.bluetoothPermission;
       if (await serial.isEnabled != true) throw LinkIssue.bluetoothDisabled;
     } on LinkIssue {
       rethrow;
@@ -136,7 +137,7 @@ class ReactiveClassicScanner implements ClassicScanner {
       final bonded = await _serial.getBondedDevices();
       for (final device in bonded) {
         final name = device.name?.trim() ?? '';
-        if (name.isEmpty) continue;
+        if (name.isEmpty || !_isSppDevice(device)) continue;
         yield (id: device.address, name: name, rssi: null);
       }
     } on Exception {
@@ -144,9 +145,15 @@ class ReactiveClassicScanner implements ClassicScanner {
     }
 
     await for (final result in _serial.startDiscovery()) {
-      final name = result.device.name?.trim() ?? '';
-      if (name.isEmpty) continue;
-      yield (id: result.device.address, name: name, rssi: result.rssi);
+      final device = result.device;
+      final name = device.name?.trim() ?? '';
+      if (name.isEmpty || !_isSppDevice(device)) continue;
+      yield (id: device.address, name: name, rssi: result.rssi);
     }
   }
+
+  // SPP is a Classic service. Hide BLE-only devices (for example the old BLE
+  // test controller) so they cannot be selected by mistake.
+  static bool _isSppDevice(BluetoothDevice device) =>
+      device.type != BluetoothDeviceType.le;
 }

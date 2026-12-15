@@ -86,11 +86,11 @@ extension MachineProfileInfo on MachineProfile {
     MachineProfile.vendroidJson =>
       'Runs the app JSON protocol over BLE or USB.',
     MachineProfile.jigAuto =>
-      'USB 9600 baud; the variant is detected on connect.',
+      'Classic SPP or USB; jig baud 9600; the variant is detected on connect.',
     MachineProfile.jigMeasurement =>
-      'Records and teaches tray positions over USB.',
-    MachineProfile.jigStepTest => 'Jog-only measurement tool over USB.',
-    MachineProfile.jigServo => 'Measurement tool with a servo over USB.',
+      'Records and teaches tray positions over SPP or USB.',
+    MachineProfile.jigStepTest => 'Jog-only measurement tool over SPP or USB.',
+    MachineProfile.jigServo => 'Measurement tool with a servo over SPP or USB.',
     MachineProfile.nastaEsp32 =>
       'Bluetooth Classic SPP; dispense and RFID only.',
   };

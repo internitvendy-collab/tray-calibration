@@ -23,14 +23,6 @@ class ConnectScreen extends StatefulWidget {
 }
 
 class _ConnectScreenState extends State<ConnectScreen> {
-  static const _usbProfiles = [
-    MachineProfile.jigAuto,
-    MachineProfile.jigMeasurement,
-    MachineProfile.jigStepTest,
-    MachineProfile.jigServo,
-    MachineProfile.vendroidJson,
-  ];
-
   final _form = GlobalKey<FormState>();
   late ConnectionKind? _choice;
   late MachineProfile _profile = widget.session.settings.profile;
@@ -62,11 +54,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
   void initState() {
     super.initState();
     _choice = widget.session.settings.kind;
-    // Bluetooth is always the Nasta machine over Classic SPP.
+    // The controller protocol is derived from the connection, never selected.
     if (_choice == ConnectionKind.classic) {
-      _profile = MachineProfile.nastaEsp32;
-    } else if (_choice == ConnectionKind.usb && !_isUsbProfile) {
+      _profile = _profileForClassicDevice(_sppDeviceName);
+    } else if (_choice == ConnectionKind.usb) {
       _profile = MachineProfile.jigAuto;
+    } else if (_choice == ConnectionKind.simulator) {
+      _profile = MachineProfile.vendroidJson;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -95,13 +89,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
     setState(() {
       _choice = choice;
       if (choice == ConnectionKind.classic) {
-        _profile = MachineProfile.nastaEsp32;
+        _profile = _profileForClassicDevice(_sppDeviceName);
+      } else if (choice == ConnectionKind.usb) {
+        _profile = MachineProfile.jigAuto;
       } else if (choice == ConnectionKind.simulator) {
         _profile = MachineProfile.vendroidJson;
-      } else if (choice == ConnectionKind.usb &&
-          (_profile == MachineProfile.nastaEsp32 ||
-              _profile == MachineProfile.vendroidJson)) {
-        _profile = MachineProfile.jigAuto;
       }
     });
     widget.session.clearConnectionError();
@@ -115,12 +107,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
     _syncBaud();
   }
 
-  bool get _isUsbProfile => _usbProfiles.contains(_profile);
-
-  void _selectProfile(MachineProfile profile) {
-    setState(() => _profile = profile);
-    _syncBaud();
-  }
+  // The Nasta machine is the only SPP device that speaks the JSON protocol;
+  // every other SPP device is treated as the measurement jig.
+  MachineProfile _profileForClassicDevice(String name) =>
+      name == 'VendroidMachine'
+      ? MachineProfile.nastaEsp32
+      : (name.isEmpty ? MachineProfile.nastaEsp32 : MachineProfile.jigAuto);
 
   // Jig firmware runs at 9600 baud; the JSON controllers default to 115200.
   void _syncBaud() {
@@ -137,7 +129,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
     setState(() {
       _sppDeviceId = device.id;
       _sppDeviceName = device.name;
+      _profile = _profileForClassicDevice(device.name);
     });
+    _syncBaud();
   }
 
   @override
@@ -224,7 +218,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                     enabled: editable,
                     icon: Icons.bluetooth_rounded,
                     title: 'Bluetooth',
-                    subtitle: 'Nasta machine over Bluetooth Classic (SPP)',
+                    subtitle: 'Classic SPP controller (Nasta machine or jig)',
                     tag: 'BT',
                     onTap: () => _choose(ConnectionKind.classic),
                   ),
@@ -257,46 +251,16 @@ class _ConnectScreenState extends State<ConnectScreen> {
                       enabled: editable,
                       onSelect: _selectSppDevice,
                     ),
-                  ] else if (_choice == ConnectionKind.usb) ...[
-                    const SizedBox(height: 16),
-                    const SectionEyebrow(label: 'Controller type'),
-                    const SizedBox(height: 8),
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.memory_rounded),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 14),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<MachineProfile>(
-                          value: _profile,
-                          isExpanded: true,
-                          itemHeight: 56,
-                          onChanged: editable
-                              ? (profile) {
-                                  if (profile != null) _selectProfile(profile);
-                                }
-                              : null,
-                          items: [
-                            for (final profile in _usbProfiles)
-                              DropdownMenuItem(
-                                value: profile,
-                                child: Text(
-                                  profile.label,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
                     const SizedBox(height: 6),
                     Text(
-                      _profile.hint,
+                      'VendroidMachine uses the Nasta protocol. Any other SPP '
+                      'device uses the measurement-jig protocol.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 14),
+                  ] else if (_choice == ConnectionKind.usb) ...[
+                    const SizedBox(height: 16),
                     UsbFields(
                       session: session,
                       selected: usbAvailable ? _usbDeviceId : null,
@@ -304,6 +268,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
                       enabled: editable,
                       onSelect: (device) =>
                           setState(() => _usbDeviceId = device),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'USB uses the measurement-jig protocol at 9600 baud.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                   if (_needsMachineId) ...[
@@ -337,7 +308,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
                           setState(() => _machineName = value),
                     ),
                   ],
-                  if (_choice == ConnectionKind.classic) ...[
+                  if (_choice == ConnectionKind.classic &&
+                      _profile == MachineProfile.nastaEsp32) ...[
                     const SizedBox(height: 8),
                     TextFormField(
                       initialValue: _auth,
@@ -394,8 +366,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
   }
 
   bool get _needsMachineId => switch (_choice) {
-    ConnectionKind.usb => _profile.isJig,
-    ConnectionKind.classic => _profile == MachineProfile.nastaEsp32,
+    ConnectionKind.classic || ConnectionKind.usb => true,
     _ => false,
   };
 }
@@ -436,7 +407,7 @@ class _SppFields extends StatelessWidget {
       children: [
         InputDecorator(
           decoration: const InputDecoration(
-            labelText: 'Nasta machine (Bluetooth SPP)',
+            labelText: 'Bluetooth SPP device',
             prefixIcon: Icon(Icons.bluetooth_audio_rounded),
             contentPadding: EdgeInsets.symmetric(horizontal: 14),
           ),
@@ -498,7 +469,8 @@ class _SppFields extends StatelessWidget {
           const SizedBox(height: 10),
           const Notice(
             message:
-                'No Bluetooth devices found. Pair "VendroidMachine" in Android '
+                'No Bluetooth devices found. Pair the controller '
+                '(VendroidMachine or the measurement jig) in Android '
                 'Bluetooth settings, then rescan.',
           ),
         ],

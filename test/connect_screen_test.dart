@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vendroid_calibration/data/connection_settings.dart';
 import 'package:vendroid_calibration/data/links/simulator_link.dart';
 import 'package:vendroid_calibration/data/models.dart';
-import 'package:vendroid_calibration/data/profiles/machine_profile.dart';
 import 'package:vendroid_calibration/data/simulator.dart';
 import 'package:vendroid_calibration/main.dart';
 import 'package:vendroid_calibration/state/session.dart';
@@ -106,7 +105,9 @@ void main() {
     session.dispose();
   });
 
-  testWidgets('USB selects a jig profile and enables Connect', (tester) async {
+  testWidgets('USB uses the measurement jig protocol automatically', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(430, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -128,12 +129,13 @@ void main() {
       find.text('Measurement jig or USB serial controller'),
       findsOneWidget,
     );
-    expect(find.text('CONTROLLER TYPE'), findsOneWidget);
-    expect(find.text('Measurement jig'), findsOneWidget);
-    expect(session.usbDevices, hasLength(1));
-    final baud = tester.widget<TextFormField>(
-      find.byType(TextFormField).first,
+    expect(find.text('CONTROLLER TYPE'), findsNothing);
+    expect(
+      find.text('USB uses the measurement-jig protocol at 9600 baud.'),
+      findsOneWidget,
     );
+    expect(session.usbDevices, hasLength(1));
+    final baud = tester.widget<TextFormField>(find.byType(TextFormField).first);
     expect(baud.controller?.text, '9600');
 
     await tester.tap(find.byType(DropdownButton<String>));
@@ -152,30 +154,51 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byType(DropdownButton<MachineProfile>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Vendroid controller').last);
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextFormField>(find.byType(TextFormField).first)
-          .controller
-          ?.text,
-      '115200',
-    );
+    final connect = find.widgetWithText(FilledButton, 'Connect');
+    await _reveal(tester, connect);
+    expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    session.dispose();
+  });
 
-    await tester.tap(find.byType(DropdownButton<MachineProfile>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Measurement jig').last);
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextFormField>(find.byType(TextFormField).first)
-          .controller
-          ?.text,
-      '9600',
+  testWidgets('Bluetooth uses the jig protocol for non-Nasta SPP devices', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 1300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final scanner = FakeClassicScanner();
+    addTearDown(scanner.close);
+    final session = Session(
+      store: MemoryConnectionStore(),
+      classicScanner: scanner,
+      calibrationStore: MemoryCalibrationStore(),
+      createLink: (_) => ScriptedLink(),
     );
+    await tester.pumpWidget(CalibrationApp(session: session));
+    await tester.tap(find.text('Bluetooth'));
+    await tester.pump();
+    expect(scanner.scans, 1);
+    scanner.emit((id: 'AA:BB:CC', name: 'TrayMeasurer', rssi: null));
+    await tester.pump();
+    session.stopClassicScan();
+    await tester.pumpAndSettle();
 
+    await _reveal(tester, find.byType(DropdownButton<String>));
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TrayMeasurer').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('CONTROLLER TYPE'), findsNothing);
+    expect(find.text('Auth password'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Machine ID'),
+      'JIG-001',
+    );
+    await tester.pump();
     final connect = find.widgetWithText(FilledButton, 'Connect');
     await _reveal(tester, connect);
     expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);

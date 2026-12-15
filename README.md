@@ -35,8 +35,8 @@ On Android 11 or older, scanning also needs Location permission and Location ser
 ### USB
 
 1. Attach the controller to an Android phone that supports USB host/OTG. Use a USB data cable and an OTG adapter if needed.
-2. Select **USB**. Tap **Refresh devices** if necessary, select the controller, and set the baud rate to match its firmware (editable default: `115200`). Serial settings are 8N1, with no flow control.
-3. Tap **Connect** and allow USB access if Android asks. No PIN is needed. The app retries the initial configuration read for up to five seconds after opening the serial port. USB messages are UTF-8 JSON with one object per line.
+2. Select **USB**, choose the controller type, then select the controller. **Measurement jig (auto)** is the default at 9600 baud and detects the jig variant on connect; the other jig variants and the **Vendroid controller** JSON profile (115200) are also available. The baud is filled from the controller type and stays editable. Serial settings are 8N1, with no flow control.
+3. Tap **Connect** and allow USB access if Android asks. No PIN is needed. Jig profiles ask for a machine ID so points are stored per jig. The app retries the initial configuration read for up to five seconds after opening the serial port. The JSON controller uses UTF-8 JSON with one object per line; jig profiles use their ASCII firmware protocol.
 
 ### Simulator
 

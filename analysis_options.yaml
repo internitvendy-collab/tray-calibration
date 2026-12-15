@@ -1,0 +1,15 @@
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+  language:
+    strict-casts: true
+
+linter:
+  rules:
+    - avoid_dynamic_calls
+    - cancel_subscriptions
+    - prefer_const_constructors
+    - unawaited_futures
+    - use_build_context_synchronously
+    - use_key_in_widget_constructors

@@ -1,0 +1,30 @@
+name: vendroid_calibration
+description: "Calibrate vending machine trays from Android."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_bluetooth_serial_plus: ^0.5.7
+  flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.5
+  permission_handler: ^13.1.1
+  share_plus: ^13.3.1
+  skio_usb_serial: ^0.3.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/vendy_logo.png
+    - assets/firmware/nano_dispenser_driver_v5.ino
+    - assets/firmware/nano_dispenser_v5.hex
+    - assets/firmware/nano_dispenser_v5.meta.json

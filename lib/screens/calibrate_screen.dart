@@ -121,10 +121,8 @@ class _CalibrateScreenState extends State<CalibrateScreen> {
     if (point == null || config == null) return;
     final position = await showDialog<Position>(
       context: context,
-      builder: (_) => _ManualPointDialog(
-        point: point,
-        initial: config.points[point],
-      ),
+      builder: (_) =>
+          _ManualPointDialog(point: point, initial: config.points[point]),
     );
     if (position == null) return;
     final saved = await session.setPointManually(point, position);
@@ -404,46 +402,47 @@ class _CalibrateScreenState extends State<CalibrateScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                SurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SectionEyebrow(
-                        label: 'Jog control',
-                        trailing: Text(
-                          'Tap or hold to move',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                if (session.caps.canJog)
+                  SurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SectionEyebrow(
+                          label: 'Jog control',
+                          trailing: Text(
+                            'Tap or hold to move',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      Center(
-                        child: Dpad(
-                          axes: config.axes,
-                          connected: session.connected,
-                          hasError: session.error != null,
-                          onJog: enabled && session.caps.canJog
-                              ? (axis, positive) =>
-                                    session.jog(axis, positive: positive)
-                              : null,
-                          onStop: session.connected && session.caps.canStop
-                              ? session.stop
-                              : null,
+                        const SizedBox(height: 14),
+                        Center(
+                          child: Dpad(
+                            axes: config.axes,
+                            connected: session.connected,
+                            hasError: session.error != null,
+                            onJog: enabled && session.caps.canJog
+                                ? (axis, positive) =>
+                                      session.jog(axis, positive: positive)
+                                : null,
+                            onStop: session.connected && session.caps.canStop
+                                ? session.stop
+                                : null,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      const SectionEyebrow(label: 'Move by'),
-                      const SizedBox(height: 8),
-                      StepPicker(
-                        config: config,
-                        selected: session.stepIndex,
-                        dimWhenDisabled: dimDisabled,
-                        onSelect: enabled ? session.selectStep : null,
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        const SectionEyebrow(label: 'Move by'),
+                        const SizedBox(height: 8),
+                        StepPicker(
+                          config: config,
+                          selected: session.stepIndex,
+                          dimWhenDisabled: dimDisabled,
+                          onSelect: enabled ? session.selectStep : null,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                 if (session.connected)
                   if (session.error case final String error) ...[
                     const SizedBox(height: 12),

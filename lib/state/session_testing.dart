@@ -26,7 +26,7 @@ extension TrayTesting on Session {
   bool get canTestSelected =>
       canOperate &&
       _selectedPoint?.tray != null &&
-      _config?.points.containsKey(_selectedPoint) == true;
+      (_config?.points.containsKey(_selectedPoint) == true || !caps.canSave);
 
   TrayResult? trayResult(PointId? point) => _trayResults[point?.tray];
 

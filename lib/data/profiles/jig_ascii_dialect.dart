@@ -123,7 +123,10 @@ class JigDialect extends DeviceDialect {
       }
     });
     try {
-      await _pendingPosition!.future.timeout(const Duration(seconds: 8));
+      // Arduino nanos spend ~2 s in the bootloader and many jig sketches add a
+      // multi-second servo power-on delay before the first loop, so keep
+      // probing well past both windows.
+      await _pendingPosition!.future.timeout(const Duration(seconds: 12));
     } on TimeoutException {
       _pendingPosition = null;
       throw LinkIssue.timeout;
@@ -279,7 +282,9 @@ class JigDialect extends DeviceDialect {
   }
 
   Future<Position> _relativeMove(MachineAxis axis, num delta) async {
-    if (!_isHomed) throw MachineError.notHomed;
+    // Do not gate on the app-side homed flag: relative jogging is useful before
+    // homing (the USB Nano accepts it), and real jigs reject it themselves with
+    // "Please Home first", which _reportMotionErrors turns into notHomed.
     final command = _moveCommand(axis, delta);
     if (command.isEmpty) {
       return _position ?? const Position(x: 0, y: 0);
@@ -320,7 +325,6 @@ class JigDialect extends DeviceDialect {
 
   @override
   Future<void> goTo(Position target) => _runMotion(() async {
-    if (!_isHomed) throw MachineError.notHomed;
     var current = _position ?? await queryPosition();
     for (var attempt = 0; attempt < 2; attempt++) {
       // Pickup floor/ceiling carry only Y: leave X where it is.

@@ -48,7 +48,9 @@ class ProfileCaps {
         canTest: true,
         canStop: true,
         canRfid: false,
-        autoHomeOnConnect: true,
+        // Auto-homing on connect moves the machine before the operator asks.
+        // The jig screens expose a Home action; the D-pad works without it.
+        autoHomeOnConnect: false,
       );
 
   static const none = ProfileCaps(

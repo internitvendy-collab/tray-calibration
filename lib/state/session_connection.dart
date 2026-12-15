@@ -93,8 +93,8 @@ extension _SessionConnection on Session {
       _status = ConnectionStatus.connected;
       client.startHeartbeat();
       if (!_foreground) unawaited(stop());
-      // Measurement jigs are not necessarily homed after a power cycle; a fresh
-      // home also confirms the serial link is responsive.
+      // Profiles that opt in home once the link is up; the USB Nano/jig path
+      // leaves this off so nothing moves until the operator uses the D-pad.
       if (settings.profile.isJig && caps.autoHomeOnConnect) {
         unawaited(home());
       }
@@ -117,9 +117,11 @@ extension _SessionConnection on Session {
         LinkIssue.usbAccessDenied =>
           'Allow USB access when Android asks, then try again.',
         LinkIssue.usbBusy => 'Another connection is using this USB device. Close it and try again.',
-        LinkIssue.timeout when kind == ConnectionKind.usb => 'The USB device did not reply. Check the cable and baud rate, then try again.',
+        LinkIssue.timeout when kind == ConnectionKind.usb =>
+          'The USB adapter opened but the controller sent no data. Check that it is powered, its TX goes to the adapter RX (shared GND), and the v7 firmware runs at 9600 8N1.',
         LinkIssue.timeout when kind == ConnectionKind.classic => 'Connected to the device, but it sent no reply. Check that the Nasta machine is powered and paired.',
-        LinkIssue.bluetoothUnsupported => 'This phone does not support Bluetooth.',
+        LinkIssue.bluetoothUnsupported =>
+          'This phone does not support Bluetooth.',
         LinkIssue.bluetoothPermission =>
           'Allow Nearby devices permission, then try again.',
         LinkIssue.bluetoothDisabled => 'Turn on Bluetooth, then try again.',

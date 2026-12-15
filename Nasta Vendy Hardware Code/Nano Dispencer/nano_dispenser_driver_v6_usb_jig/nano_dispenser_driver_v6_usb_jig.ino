@@ -1,9 +1,18 @@
 ﻿/*****************************************************************************************
- * Nasta Vendy motor driver - Nano v6
+ * Nasta Vendy motor driver - Nano v6 (I2C + USB-OTG jig console)
  *
  * Hardware:
  * - Arduino Nano (ATmega328P)
  * - CNC Shield v3, 2x A4988, 2x NEMA 17, servo dispenser
+ *
+ * The I2C side is unchanged from v6, so the old ESP32 v2 firmware keeps
+ * working. The USB serial console additionally speaks the measurement-jig
+ * ASCII dialect the Flutter app already uses for USB OTG:
+ *   P / p              -> "POSITION  X = .. mm   Y = .. mm" (probe/query)
+ *   on                 -> enable motors
+ *   h                  -> home (requires limit switches)
+ *   x+3.5 / x-2 / y+10 -> relative move, then prints the POSITION line
+ *   r <tray>           -> replies RECORDED (the app owns the data)
  *
  * I2C slave address 0x01. Two protocols are accepted on the same bus:
  *
@@ -43,6 +52,9 @@
  *   G <x_mm> <y_mm>    absolute move (requires homing first)
  *   S                  stop
  *   D <tray>           dispense (homes first; motors move)
+ *   on                 enable motors (app home prelude)
+ *   x+<mm> / y-<mm>    relative move, prints POSITION line (app jog)
+ *   r <tray>           reply RECORDED (app-owned calibration data)
  *   ?                  help
  *****************************************************************************************/
 
@@ -175,6 +187,19 @@ bool validTarget(long xSteps, long ySteps) {
   return xSteps >= 0 && xSteps <= maxX && ySteps >= 0 && ySteps <= maxY;
 }
 
+// Jig jogging is allowed before homing: without a homed zero the soft limits
+// have no physical meaning, so the range is symmetric around the power-up
+// origin. Press Home to establish 0 and the normal 0..max limits.
+bool validJigTarget(long xSteps, long ySteps) {
+  long maxX = lround(MAX_X_MM * STEPS_PER_MM);
+  long maxY = lround(MAX_Y_MM * STEPS_PER_MM);
+  if (homed) {
+    return xSteps >= 0 && xSteps <= maxX && ySteps >= 0 && ySteps <= maxY;
+  }
+  return xSteps >= -maxX && xSteps <= maxX &&
+         ySteps >= -maxY && ySteps <= maxY;
+}
+
 const char *statusName(byte status) {
   switch (status) {
     case STATUS_READY: return "READY";
@@ -227,13 +252,25 @@ void printStatusLine() {
   printMm10(stepsToMm10(x));
   Serial.print(F(" Y_mm="));
   printMm10(stepsToMm10(y));
+  Serial.print(F(" fw=6b"));
   Serial.print(F(" err="));
   Serial.println(err);
 }
 
+// The Flutter app's USB jig dialect reads this exact line shape:
+// POSITION  X = 12.34 mm   Y = 45.67 mm
+void printJigPosition() {
+  Serial.print(F("POSITION  X = "));
+  Serial.print((float)stepperX.currentPosition() / STEPS_PER_MM, 2);
+  Serial.print(F(" mm   Y = "));
+  Serial.print((float)stepperY.currentPosition() / STEPS_PER_MM, 2);
+  Serial.println(F(" mm"));
+}
+
 void printHelp() {
   Serial.println(F("Commands: P=status, H=home, J <dx_mm> <dy_mm>, G <x_mm> <y_mm>, S=stop, D <tray>, ?=help"));
-  Serial.println(F("Motors only move on H/J/G/D. Keep the machine clear."));
+  Serial.println(F("App USB: p=position, on=motors, h=home, x+<mm>/x-<mm>, y+<mm>/y-<mm>"));
+  Serial.println(F("Motors only move on H/J/G/D/x/y. Keep the machine clear."));
 }
 
 // ======================================================================================
@@ -650,12 +687,36 @@ void moveAxesBlocking(long xSteps, long ySteps) {
   printStatusLine();
 }
 
+// Jig-dialect move: the app waits for a POSITION line, and treats BLOCKED as
+// LIMIT_REACHED. Fractional millimetres (x+0.5) are supported here.
+void moveAxesBlockingJig(long xSteps, long ySteps) {
+  if (!validJigTarget(xSteps, ySteps)) {
+    i2cStatus = STATUS_READY;
+    lastError = ERR_LIMIT;
+    Serial.println(F("BLOCKED outside soft limits."));
+    printJigPosition();
+    return;
+  }
+  motorsEnable();
+  stepperX.moveTo(xSteps);
+  stepperY.moveTo(ySteps);
+  stepperX.runToPosition();
+  stepperY.runToPosition();
+  motorsDisable();
+  motionActive = false;
+  i2cStatus = STATUS_READY;
+  lastError = ERR_NONE;
+  printJigPosition();
+  printStatusLine();
+}
+
 void handleSerialLine(char *line) {
   while (*line == ' ') line++;
   char cmd = toupper((unsigned char)line[0]);
   if (cmd == '\0') return;
 
   if (cmd == 'P') {
+    printJigPosition();
     printStatusLine();
     return;
   }
@@ -668,7 +729,19 @@ void handleSerialLine(char *line) {
     i2cStatus = STATUS_READY;
     lastError = ERR_NONE;
     Serial.println(F("Stopped."));
+    printJigPosition();
     printStatusLine();
+    return;
+  }
+  if (cmd == 'O') {
+    motorsEnable();
+    i2cStatus = STATUS_READY;
+    lastError = ERR_NONE;
+    Serial.println(F("Motors on."));
+    return;
+  }
+  if (cmd == 'R') {
+    Serial.println(F("RECORDED"));
     return;
   }
 
@@ -683,6 +756,7 @@ void handleSerialLine(char *line) {
     motorsDisable();
     i2cStatus = ok ? STATUS_READY : STATUS_ERROR;
     lastError = ok ? ERR_NONE : ERR_HOMING_TIMEOUT;
+    printJigPosition();
     printStatusLine();
     return;
   }
@@ -726,6 +800,30 @@ void handleSerialLine(char *line) {
     return;
   }
 
+  // App jig jog: x+3.5, x-2, y+10, y-0.5 (fractional millimetres allowed).
+  if (cmd == 'X' || cmd == 'Y') {
+    char sign = *a1;
+    if (sign == '+' || sign == '-') {
+      float mm = atof(a1 + 1);
+      if (mm <= 0.0f) {
+        Serial.println(F("Usage: x+<mm> or y-<mm>"));
+        return;
+      }
+      bool negative = sign == '-';
+      // Before homing there is no trusted origin, so both directions are
+      // allowed; the jig step sizes are small and the operator watches the
+      // machine. Homing (H) restores the normal 0..max limits.
+      long delta = lroundf(mm * STEPS_PER_MM);
+      long tx = stepperX.currentPosition() +
+                (cmd == 'X' ? (negative ? -delta : delta) : 0);
+      long ty = stepperY.currentPosition() +
+                (cmd == 'Y' ? (negative ? -delta : delta) : 0);
+      i2cStatus = STATUS_BUSY;
+      moveAxesBlockingJig(tx, ty);
+      return;
+    }
+  }
+
   Serial.println(F("Unknown command. Send ? for help."));
 }
 
@@ -748,9 +846,14 @@ void pollSerial() {
 // Setup / loop
 // ======================================================================================
 void setup() {
+  // Disable the stepper drivers first. A floating ENABLE pin is pulled low by
+  // the A4988/DRV8825 and energises the motors, so do this before anything slow.
+  pinMode(ENABLE_PIN, OUTPUT);
+  digitalWrite(ENABLE_PIN, HIGH);
+
   Serial.begin(9600);
   Serial.println();
-  Serial.println(F("Nano v6: Nasta dispenser + jog/position I2C"));
+  Serial.println(F("Nano v6: Nasta dispenser + jog/position I2C + USB jig"));
   Serial.println(F("Legacy: 1-byte tray / 1-byte status"));
   Serial.println(F("Framed: 0xA5 opcode ... / 12-byte status"));
 
@@ -761,8 +864,6 @@ void setup() {
   pinMode(X_LIMIT_PIN, INPUT_PULLUP);
   pinMode(Y_LIMIT_PIN, INPUT_PULLUP);
 
-  pinMode(ENABLE_PIN, OUTPUT);
-  digitalWrite(ENABLE_PIN, HIGH);
 
   stepperX.setMaxSpeed(3000);
   stepperX.setAcceleration(3000);

@@ -244,7 +244,7 @@ void main() {
     expect(replies.first.data['points'], contains('tray:1'));
   });
 
-  test('jig adapter reports NOT_HOMED before any motion', () async {
+  test('jig adapter lets the device reject motion before home', () async {
     final transport = ScriptedTransport();
     final bridge = FakeBridge()
       ..points[PointId.tray(1)] = const Position(x: 10, y: 10);
@@ -253,18 +253,31 @@ void main() {
     final subscription = adapter.incoming.listen(events.add);
     addTearDown(subscription.cancel);
 
-    await adapter.send('{"id":7,"cmd":"goto","args":{"point":"tray:1"}}');
+    final reply = adapter.send(
+      '{"id":7,"cmd":"goto","args":{"point":"tray:1"}}',
+    );
+    await pumpEventQueue();
+    // The app no longer blocks jogging locally; the device enforces homing.
+    expect(
+      transport.sent
+          .where(
+            (line) =>
+                line.startsWith('x+') ||
+                line.startsWith('x-') ||
+                line.startsWith('y+') ||
+                line.startsWith('y-'),
+          )
+          .toList(),
+      isNotEmpty,
+    );
+    transport.device('Please Home first');
+    await reply;
     await pumpEventQueue();
     final replies = events
         .map(decodeMessage)
         .whereType<MachineReply>()
         .toList();
     expect(replies.first.error, MachineError.notHomed);
-    // Without a home command the dialect never writes a move.
-    expect(
-      transport.sent.where((line) => line.startsWith('x+')).toList(),
-      isEmpty,
-    );
   });
 
   test('jig adapter rejects unsupported commands and answers pings', () async {

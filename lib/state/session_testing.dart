@@ -28,6 +28,15 @@ extension TrayTesting on Session {
       _selectedPoint?.tray != null &&
       (_config?.points.containsKey(_selectedPoint) == true || !caps.canSave);
 
+  String? get testSelectedDisabledReason {
+    if (!canOperate || canTestSelected) return null;
+    if (_selectedPoint?.tray == null) return 'Select a tray first';
+    if (caps.canSave && _config?.points.containsKey(_selectedPoint) != true) {
+      return 'Save this tray position first';
+    }
+    return null;
+  }
+
   TrayResult? trayResult(PointId? point) => _trayResults[point?.tray];
 
   ({String message, bool failed})? get testNotice {

@@ -44,6 +44,7 @@ class TestMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final disabledReason = session.testSelectedDisabledReason;
     final itemStyle = MenuItemButton.styleFrom(minimumSize: const Size(56, 56));
     return MenuAnchor(
       menuChildren: [
@@ -51,7 +52,21 @@ class TestMenu extends StatelessWidget {
           style: itemStyle,
           leadingIcon: const Icon(Icons.crop_free_rounded),
           onPressed: session.canTestSelected ? session.testSelectedTray : null,
-          child: const Text('This tray'),
+          child: disabledReason == null
+              ? const Text('This tray')
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('This tray'),
+                    Text(
+                      disabledReason,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
         ),
         MenuItemButton(
           style: itemStyle,

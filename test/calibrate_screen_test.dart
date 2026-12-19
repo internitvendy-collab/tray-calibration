@@ -149,6 +149,27 @@ void main() {
     await _finish(tester, session);
   });
 
+  testWidgets('explains why This tray is disabled', (tester) async {
+    final session = await _open(
+      tester,
+      SimulatorLink(Simulator(trayCount: 2)),
+      size: const Size(420, 1050),
+    );
+    expect(session.selectedPoint, PointId.dispense);
+    await _tap(tester, find.text('Test'));
+    expect(find.text('Select a tray first'), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    session.selectPoint(PointId.tray(1));
+    await tester.pump();
+    await _tap(tester, find.text('Test'));
+    expect(find.text('Save this tray position first'), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await _finish(tester, session);
+  });
+
   testWidgets('adds a tray without a fixed tray limit', (tester) async {
     final link = ScriptedLink((link, request) {
       if (request.command == MachineCommand.getConfig) {

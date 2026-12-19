@@ -491,17 +491,12 @@ class _CalibrateScreenState extends State<CalibrateScreen> {
                         ),
                         onPressed: enabled ? session.home : null,
                         child: const Row(
+                          mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(Icons.home_outlined, size: 18),
                             SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Home',
-                                textAlign: TextAlign.center,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
+                            Text('Home'),
                           ],
                         ),
                       ),

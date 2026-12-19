@@ -1,5 +1,15 @@
 ﻿/*****************************************************************************************
- * Nasta Vendy motor driver - Nano v6 (I2C + USB-OTG jig console)
+ * Nasta Vendy motor driver - Nano v6c (I2C + USB-OTG jig console)
+ *
+ * v6c changes (boot-time reliability on the real machine board):
+ *   - The servo is NOT attached or moved in setup(). The old boot-time servo
+ *     move + 3 s delay could brown out the Nano on weak USB-OTG power, so it
+ *     reset-looped and never answered the app's 'P' probe. The servo is now
+ *     attached on the first dispense instead.
+ *   - LED_BUILTIN (D13) blinks 3x at every boot: if it blinks again every few
+ *     seconds the board is resetting (power problem).
+ *   - A POSITION line is printed once setup() is done, so the app sees data
+ *     even if its first 'P' probes were lost during the bootloader window.
  *
  * Hardware:
  * - Arduino Nano (ATmega328P)
@@ -218,6 +228,13 @@ void motorsDisable() {
   digitalWrite(ENABLE_PIN, HIGH);
 }
 
+// Attach the servo only when a dispense needs it. Attaching at power-up made the
+// servo jump to its closed angle while the 5V rail was still weak. It stays
+// attached afterwards so it keeps holding the tray like before.
+void servoOn() {
+  if (!dispenserServo.attached()) dispenserServo.attach(SERVO_PIN);
+}
+
 void printMm10(long mm10) {
   if (mm10 < 0) {
     Serial.print('-');
@@ -252,7 +269,7 @@ void printStatusLine() {
   printMm10(stepsToMm10(x));
   Serial.print(F(" Y_mm="));
   printMm10(stepsToMm10(y));
-  Serial.print(F(" fw=6b"));
+  Serial.print(F(" fw=6c"));
   Serial.print(F(" err="));
   Serial.println(err);
 }
@@ -397,6 +414,7 @@ void dispenseProduct(int id) {
   motionActive = false;
   homed = false;
 
+  servoOn();
   dispenserServo.write(SERVO_CLOSED_ANGLE);
   delay(800);
 
@@ -851,9 +869,18 @@ void setup() {
   pinMode(ENABLE_PIN, OUTPUT);
   digitalWrite(ENABLE_PIN, HIGH);
 
+  // Boot marker: 3 short blinks. Repeating blinks = the Nano keeps resetting.
+  pinMode(LED_BUILTIN, OUTPUT);
+  for (uint8_t i = 0; i < 3; i++) {
+    digitalWrite(LED_BUILTIN, HIGH);
+    delay(60);
+    digitalWrite(LED_BUILTIN, LOW);
+    delay(60);
+  }
+
   Serial.begin(9600);
   Serial.println();
-  Serial.println(F("Nano v6: Nasta dispenser + jog/position I2C + USB jig"));
+  Serial.println(F("Nano v6c: Nasta dispenser + jog/position I2C + USB jig"));
   Serial.println(F("Legacy: 1-byte tray / 1-byte status"));
   Serial.println(F("Framed: 0xA5 opcode ... / 12-byte status"));
 
@@ -873,9 +900,8 @@ void setup() {
   stepperY.setAcceleration(3000);
   stepperY.setCurrentPosition(0);
 
-  dispenserServo.attach(SERVO_PIN);
-  dispenserServo.write(SERVO_CLOSED_ANGLE);
-  delay(SERVO_DELAY);
+  // Servo is intentionally NOT attached here (see v6c notes). servoOn() runs
+  // on the first dispense.
 
   i2cStatus = STATUS_READY;
   i2cResponseMode = RESP_LEGACY;
@@ -887,6 +913,7 @@ void setup() {
   Serial.println(F("Not homed at startup. Send H, or the first dispense will home."));
   printHelp();
   printStatusLine();
+  printJigPosition();
 }
 
 void loop() {
@@ -894,4 +921,3 @@ void loop() {
   processPending();
   runMotion();
 }
-

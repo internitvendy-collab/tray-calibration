@@ -118,7 +118,7 @@ extension _SessionConnection on Session {
           'Allow USB access when Android asks, then try again.',
         LinkIssue.usbBusy => 'Another connection is using this USB device. Close it and try again.',
         LinkIssue.timeout when kind == ConnectionKind.usb =>
-          'The USB adapter opened but the controller sent no data. Check that it is powered, its TX goes to the adapter RX (shared GND), and the v7 firmware runs at 9600 8N1.',
+          'The USB adapter opened but the controller sent no data. Check that it is powered, its TX goes to the adapter RX (shared GND), and the v6 firmware runs at 9600 8N1.',
         LinkIssue.timeout when kind == ConnectionKind.classic => 'Connected to the device, but it sent no reply. Check that the Nasta machine is powered and paired.',
         LinkIssue.bluetoothUnsupported =>
           'This phone does not support Bluetooth.',

@@ -62,6 +62,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     } else if (_choice == ConnectionKind.simulator) {
       _profile = MachineProfile.vendroidJson;
     }
+    _syncBaud();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       switch (_choice) {

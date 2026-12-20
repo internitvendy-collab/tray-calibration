@@ -161,6 +161,29 @@ void main() {
     session.dispose();
   });
 
+  testWidgets('restoring USB with stale 115200 baud syncs to 9600', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final session = Session(
+      store: MemoryConnectionStore(),
+      calibrationStore: MemoryCalibrationStore(),
+      settings: const ConnectionSettings(kind: ConnectionKind.usb, baud: 115200),
+      listUsbDevices: () async => const [],
+      createLink: (_) => SimulatorLink(Simulator()),
+    );
+    await tester.pumpWidget(CalibrationApp(session: session));
+    await tester.pumpAndSettle();
+
+    final baud = tester.widget<TextFormField>(find.byType(TextFormField).first);
+    expect(baud.controller?.text, '9600');
+    await tester.pumpWidget(const SizedBox());
+    session.dispose();
+  });
+
   testWidgets('Bluetooth uses the jig protocol for non-Nasta SPP devices', (
     tester,
   ) async {

@@ -1,4 +1,4 @@
-﻿/*****************************************************************************************
+/*****************************************************************************************
  * Nasta Vendy motor driver - Nano v6c (I2C + USB-OTG jig console)
  *
  * v6c changes (boot-time reliability on the real machine board):
@@ -183,6 +183,15 @@ uint8_t serialLen = 0;
 // ======================================================================================
 // Helpers
 // ======================================================================================
+// Loop-only atomic update for state shared with I2C ISRs (uint16_t writes
+// are non-atomic on 8-bit AVR). Do not call from inside an ISR.
+void setStateAtomic(byte status, uint16_t err) {
+  noInterrupts();
+  i2cStatus = status;
+  lastError = err;
+  interrupts();
+}
+
 long mmToSteps(long mm) {
   return lround((float)mm * STEPS_PER_MM);
 }
@@ -693,15 +702,27 @@ void moveAxesBlocking(long xSteps, long ySteps) {
     Serial.println(F("Move rejected: outside soft limits."));
     return;
   }
+  // Confirm receipt over serial BEFORE energizing A4988 drivers so a USB
+  // drop during motorsEnable()/stepping is clearly distinguishable from a
+  // dropped TX command, and jog at a gentler speed/accel to cut EMI surges.
+  Serial.println(F("MOVING"));
+  Serial.flush();
+  stepperX.setMaxSpeed(1500);
+  stepperX.setAcceleration(1500);
+  stepperY.setMaxSpeed(1500);
+  stepperY.setAcceleration(1500);
   motorsEnable();
   stepperX.moveTo(xSteps);
   stepperY.moveTo(ySteps);
   stepperX.runToPosition();
   stepperY.runToPosition();
   motorsDisable();
+  stepperX.setMaxSpeed(3000);
+  stepperX.setAcceleration(3000);
+  stepperY.setMaxSpeed(3000);
+  stepperY.setAcceleration(3000);
   motionActive = false;
-  i2cStatus = STATUS_READY;
-  lastError = ERR_NONE;
+  setStateAtomic(STATUS_READY, ERR_NONE);
   printStatusLine();
 }
 
@@ -709,21 +730,32 @@ void moveAxesBlocking(long xSteps, long ySteps) {
 // LIMIT_REACHED. Fractional millimetres (x+0.5) are supported here.
 void moveAxesBlockingJig(long xSteps, long ySteps) {
   if (!validJigTarget(xSteps, ySteps)) {
-    i2cStatus = STATUS_READY;
-    lastError = ERR_LIMIT;
+    setStateAtomic(STATUS_READY, ERR_LIMIT);
     Serial.println(F("BLOCKED outside soft limits."));
     printJigPosition();
     return;
   }
+  // Confirm receipt over serial BEFORE energizing A4988 drivers so a USB
+  // drop during motorsEnable()/stepping is clearly distinguishable from a
+  // dropped TX command, and jog at a gentler speed/accel to cut EMI surges.
+  Serial.println(F("MOVING"));
+  Serial.flush();
+  stepperX.setMaxSpeed(1500);
+  stepperX.setAcceleration(1500);
+  stepperY.setMaxSpeed(1500);
+  stepperY.setAcceleration(1500);
   motorsEnable();
   stepperX.moveTo(xSteps);
   stepperY.moveTo(ySteps);
   stepperX.runToPosition();
   stepperY.runToPosition();
   motorsDisable();
+  stepperX.setMaxSpeed(3000);
+  stepperX.setAcceleration(3000);
+  stepperY.setMaxSpeed(3000);
+  stepperY.setAcceleration(3000);
   motionActive = false;
-  i2cStatus = STATUS_READY;
-  lastError = ERR_NONE;
+  setStateAtomic(STATUS_READY, ERR_NONE);
   printJigPosition();
   printStatusLine();
 }
@@ -744,8 +776,7 @@ void handleSerialLine(char *line) {
   }
   if (cmd == 'S') {
     stopNow();
-    i2cStatus = STATUS_READY;
-    lastError = ERR_NONE;
+    setStateAtomic(STATUS_READY, ERR_NONE);
     Serial.println(F("Stopped."));
     printJigPosition();
     printStatusLine();
@@ -753,8 +784,7 @@ void handleSerialLine(char *line) {
   }
   if (cmd == 'O') {
     motorsEnable();
-    i2cStatus = STATUS_READY;
-    lastError = ERR_NONE;
+    setStateAtomic(STATUS_READY, ERR_NONE);
     Serial.println(F("Motors on."));
     return;
   }
@@ -772,8 +802,8 @@ void handleSerialLine(char *line) {
     motorsEnable();
     bool ok = homeAxes();
     motorsDisable();
-    i2cStatus = ok ? STATUS_READY : STATUS_ERROR;
-    lastError = ok ? ERR_NONE : ERR_HOMING_TIMEOUT;
+    setStateAtomic(ok ? STATUS_READY : STATUS_ERROR,
+                   ok ? ERR_NONE : ERR_HOMING_TIMEOUT);
     printJigPosition();
     printStatusLine();
     return;

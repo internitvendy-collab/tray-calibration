@@ -3,7 +3,8 @@
 import 'dart:convert';
 import 'dart:math';
 
-List<int> encodeLineFrame(String message) => utf8.encode('$message\n');
+List<int> encodeLineFrame(String message) =>
+    utf8.encode(message.endsWith('\n') ? message : '$message\n');
 
 Stream<String> decodeLineFrames(
   Stream<List<int>> chunks, {

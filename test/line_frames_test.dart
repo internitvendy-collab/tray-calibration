@@ -76,6 +76,11 @@ void main() {
     await subscription.cancel();
   });
 
+  test('does not append a second LF when message already ends with LF', () {
+    expect(encodeLineFrame('P\n'), utf8.encode('P\n'));
+    expect(encodeLineFrame('x+5.0'), utf8.encode('x+5.0\n'));
+  });
+
   test('splits a BLE frame into ordered chunks', () {
     final bytes = encodeLineFrame('{"id":1,"cmd":"get_config","args":{}}');
     final chunks = chunkBytes(bytes, 20);

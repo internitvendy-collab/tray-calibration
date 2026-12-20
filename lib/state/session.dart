@@ -46,6 +46,7 @@ class Session extends ChangeNotifier {
   final CalibrationStore? _calibrationStore;
   final ClassicScanner? _classicScanner;
   MachineClient? _client;
+  String? Function()? _diagnostic;
   StreamSubscription<MachineEvent>? _events;
   StreamSubscription<void>? _losses;
   Future<void> _closing = Future<void>.value();
@@ -185,6 +186,7 @@ class Session extends ChangeNotifier {
   Future<void> _release({bool stop = false}) {
     final client = _client;
     _client = null;
+    _diagnostic = null;
     final events = _events?.cancel();
     final losses = _losses?.cancel();
     _events = null;

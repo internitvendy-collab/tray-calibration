@@ -2,6 +2,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'links/machine_link.dart';
 import 'models.dart';
 import 'protocol.dart';
@@ -30,8 +32,8 @@ class MachineClient {
   Future<void> connect() async {
     _incoming = _link.incoming.listen(
       _receive,
-      onError: (Object _) => _loseConnection(),
-      onDone: _loseConnection,
+      onError: (Object error) => _loseConnection('incoming error: $error'),
+      onDone: () => _loseConnection('incoming closed'),
     );
     await _link.connect();
     if (_closing != null) throw LinkIssue.disconnected;
@@ -89,8 +91,8 @@ class MachineClient {
     final message = encodeMessage(request);
     try {
       await _link.send(message);
-    } catch (_) {
-      _loseConnection();
+    } catch (error) {
+      _loseConnection('send failed (${request.command.wire}): $error');
     }
   }
 
@@ -117,11 +119,15 @@ class MachineClient {
 
   void _resetSilenceTimer() {
     _silenceTimer?.cancel();
-    _silenceTimer = Timer(_silenceTimeout, _loseConnection);
+    _silenceTimer = Timer(
+      _silenceTimeout,
+      () => _loseConnection('heartbeat silence timeout'),
+    );
   }
 
-  void _loseConnection() {
+  void _loseConnection([String reason = 'unknown']) {
     if (_closing != null) return;
+    debugPrint('[LINK LOST] $reason');
     _losses.add(null);
     unawaited(close());
   }

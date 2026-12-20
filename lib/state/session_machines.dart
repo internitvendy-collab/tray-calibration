@@ -137,7 +137,7 @@ extension MachineData on Session {
       switch (command) {
         MachineCommand.home => const Duration(seconds: 135),
         MachineCommand.goTo when profile.isJig => const Duration(seconds: 150),
-        MachineCommand.jog when profile.isJig => const Duration(seconds: 20),
+        MachineCommand.jog when profile.isJig => const Duration(seconds: 12),
         MachineCommand.savePoint when profile.isJig => const Duration(
           seconds: 15,
         ),

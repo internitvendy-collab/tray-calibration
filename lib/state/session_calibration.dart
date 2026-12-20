@@ -217,7 +217,10 @@ extension CalibrationActions on Session {
       if (identical(client, _client)) {
         if (error == LinkIssue.timeout || error is FormatException) {
           // A command with an unknown outcome must not be followed by another move.
-          _linkLost(client, message: machineMessage(error), tryStop: true);
+          final message =
+              (error == LinkIssue.timeout ? _diagnostic?.call() : null) ??
+              machineMessage(error);
+          _linkLost(client, message: message, tryStop: true);
         } else {
           _error = machineMessage(error);
         }

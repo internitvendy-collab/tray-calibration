@@ -127,6 +127,14 @@ class ProfileAdapterLink implements MachineLink {
       // Link-level timeouts leave the outcome unknown: do not answer, so the
       // client times out and the session treats the link as lost.
       if (issue != LinkIssue.timeout) _fail(id, MachineError.hardware);
+    } on TimeoutException {
+      // A timed-out motion leaves the position unknown: do not answer, so the
+      // client times out cleanly instead of leaking an unhandled exception.
+      assert(() {
+        // ignore: avoid_print
+        print('[ADAPTER] timeout on ${request.command.wire}');
+        return true;
+      }());
     }
   }
 

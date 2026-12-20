@@ -100,7 +100,10 @@ class UsbLink implements MachineLink {
           if (_trace) debugPrint('[USB ERROR] $error');
           if (!_incoming.isClosed) _incoming.addError(error, trace);
         },
-        onDone: () => unawaited(_incoming.close()),
+        onDone: () {
+          if (_trace) debugPrint('[USB DONE] input stream closed');
+          unawaited(_incoming.close());
+        },
       );
     } on AccessDenied {
       throw LinkIssue.usbAccessDenied;
@@ -115,12 +118,18 @@ class UsbLink implements MachineLink {
   Future<void> send(String message) async {
     final port = _port;
     if (port == null || !port.isOpen) throw LinkIssue.disconnected;
-    if (_trace) debugPrint('[USB TX] $message');
-    await port.write(encodeLineFrame(message));
+    if (_trace) debugPrint('[USB TX] ${message.trimRight()}');
+    try {
+      await port.write(encodeLineFrame(message));
+    } catch (error) {
+      if (_trace) debugPrint('[USB TX ERR] $error');
+      rethrow;
+    }
   }
 
   @override
   Future<void> disconnect() async {
+    if (_trace) debugPrint('[USB CLOSE] disconnecting');
     _closed = true;
     final port = _port;
     _port = null;

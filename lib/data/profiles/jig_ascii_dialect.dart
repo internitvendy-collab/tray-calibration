@@ -44,6 +44,7 @@ abstract class DeviceDialect {
   Position? get lastPosition;
   bool get homed;
   int get trayCapacity;
+  String? get lastDiagnostic => null;
 
   Future<Position> queryPosition({
     Duration timeout = const Duration(seconds: 4),
@@ -80,12 +81,18 @@ class JigDialect extends DeviceDialect {
   var _motionActive = false;
   var _busyDepth = 0;
   var _cancelled = false;
+  var _sawBanner = false;
+  var _sawMoving = false;
+  String? _lastDiagnostic;
 
   @override
   Position? get lastPosition => _position;
 
   @override
   bool get homed => _isHomed;
+
+  @override
+  String? get lastDiagnostic => _lastDiagnostic;
 
   // Tray_mesurement records slots 1..9 only; other variants record nothing.
   @override
@@ -102,10 +109,10 @@ class JigDialect extends DeviceDialect {
             '${delta < 0 ? '-' : '+'}${_fmt(delta)}';
 
   Duration _estimate(num mm) {
-    // Jigs run at up to 3000 steps/s (74 mm/s), but STEP_COUNT_TEST drops the
-    // limit to 1000 steps/s (24.7 mm/s) during homing and keeps it there.
-    final seconds = mm.abs() * 40.4368 / 800 + 3;
-    return Duration(milliseconds: (seconds.clamp(3.0, 130.0) * 1000).round());
+    // Jigs run at up to 1500 steps/s during USB jog (40.4368 steps/mm);
+    // STEP_COUNT_TEST drops the limit to 1000 steps/s during homing.
+    final seconds = mm.abs() * 40.4368 / 800 + 4;
+    return Duration(milliseconds: (seconds.clamp(4.0, 130.0) * 1000).round());
   }
 
   @override
@@ -115,12 +122,18 @@ class JigDialect extends DeviceDialect {
     // format also reveals which casing the dialect must use afterwards.
     // Arduino Nanos reset on serial open (~1.5-2 s bootloader), so re-probe
     // until a position banner arrives or timeout.
+    _sawBanner = false;
     _pendingPosition = _newPositionCompleter();
     await write('P\n');
-    final probeRetry = Timer.periodic(const Duration(milliseconds: 800), (_) {
-      if (_pendingPosition != null && !_pendingPosition!.isCompleted) {
-        unawaited(write('P\n'));
+    final probeRetry = Timer.periodic(const Duration(milliseconds: 1200), (timer) {
+      if (_pendingPosition == null || _pendingPosition!.isCompleted) {
+        timer.cancel();
+        return;
       }
+      // Once v6c starts printing its boot banner it will emit POSITION at the
+      // end of setup(); skip extra probes so stale replies don't queue up.
+      if (_sawBanner) return;
+      unawaited(write('P\n').catchError((Object _) => timer.cancel()));
     });
     try {
       // Arduino nanos spend ~2 s in the bootloader and many jig sketches add a
@@ -145,7 +158,15 @@ class JigDialect extends DeviceDialect {
 
   @override
   void onLine(String line) {
-    if (line.trim().isEmpty) return;
+    final trimmed = line.trim();
+    if (trimmed.isEmpty) return;
+    if (trimmed == 'MOVING') {
+      _sawMoving = true;
+      return;
+    }
+    if (line.contains('Nano v6') || line.startsWith('status=')) {
+      _sawBanner = true;
+    }
     if (_homedLine.hasMatch(line)) {
       _isHomed = true;
       _uppercase = line.contains('Homing Complete!');
@@ -227,6 +248,7 @@ class JigDialect extends DeviceDialect {
     final pending = _pendingPosition;
     _pendingPosition = null;
     if (x == null || y == null) return;
+    _lastDiagnostic = null;
     _setPosition(Position(x: x, y: y));
     pending?.complete(_position);
   }
@@ -243,6 +265,11 @@ class JigDialect extends DeviceDialect {
       return await pending.future.timeout(timeout);
     } on TimeoutException {
       _pendingPosition = null;
+      assert(() {
+        // ignore: avoid_print
+        print('[JIG] position timeout after ${timeout.inMilliseconds}ms');
+        return true;
+      }());
       rethrow;
     } finally {
       _pendingPosition = null;
@@ -289,12 +316,19 @@ class JigDialect extends DeviceDialect {
     if (command.isEmpty) {
       return _position ?? const Position(x: 0, y: 0);
     }
+    _sawMoving = false;
+    _lastDiagnostic = null;
     _pendingPosition = _newPositionCompleter();
     await write('$command\n');
     try {
       return await _awaitPosition(_estimate(delta));
     } catch (error) {
       if (error is MachineError) rethrow;
+      if (error is TimeoutException) {
+        _lastDiagnostic = _sawMoving
+            ? 'Nano received the move (MOVING) but did not finish. Check 12V/5V power, A4988 driver, or EMI reset.'
+            : 'Nano did not reply (no MOVING echo). Check board RX (D0) pin for shorts/loads and verify 9600 8N1.';
+      }
       // A move with an unknown result leaves the position unknown.
       _isHomed = false;
       rethrow;

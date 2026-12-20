@@ -68,6 +68,9 @@ extension _SessionConnection on Session {
               profile: settings.profile,
             );
       final client = _client = MachineClient(link);
+      _diagnostic = link is ProfileAdapterLink
+          ? () => link.dialect.lastDiagnostic
+          : null;
       _events = client.events.listen((event) {
         if (identical(client, _client)) _onEvent(event);
       });
@@ -118,7 +121,7 @@ extension _SessionConnection on Session {
           'Allow USB access when Android asks, then try again.',
         LinkIssue.usbBusy => 'Another connection is using this USB device. Close it and try again.',
         LinkIssue.timeout when kind == ConnectionKind.usb =>
-          'The USB adapter opened but the controller sent no data. Check that it is powered, its TX goes to the adapter RX (shared GND), and the v6 firmware runs at 9600 8N1.',
+          'The USB adapter opened but the Nano sent no data. Check D13 (3 blinks once = booted, repeating = 5V brown-out reset, off = held in reset/no power), ensure nothing on the board loads D0/D1, and confirm v6c firmware at 9600 8N1.',
         LinkIssue.timeout when kind == ConnectionKind.classic => 'Connected to the device, but it sent no reply. Check that the Nasta machine is powered and paired.',
         LinkIssue.bluetoothUnsupported =>
           'This phone does not support Bluetooth.',
@@ -146,6 +149,7 @@ extension _SessionConnection on Session {
     bool tryStop = false,
   }) {
     if (!identical(client, _client) || !connected) return;
+    debugPrint('[SESSION] link lost: $message (tryStop=$tryStop)');
     unawaited(_release(stop: tryStop));
     _status = ConnectionStatus.disconnected;
     _position = null;

@@ -355,4 +355,25 @@ void main() {
       isTrue,
     );
   });
+
+  test('jig dialect reports whether MOVING was received before timeout', () async {
+    final transport = ScriptedTransport();
+    final dialect = JigDialect(transport.send, DialectBus());
+    final connecting = dialect.connect();
+    await pumpEventQueue();
+    dialect.onLine('POSITION  X = 0.00 mm   Y = 0.00 mm');
+    await connecting;
+
+    // Without MOVING: points to RX (D0) / no reply.
+    final noEcho = dialect.jog(MachineAxis.x, 1.0);
+    await expectLater(noEcho, throwsA(isA<TimeoutException>()));
+    expect(dialect.lastDiagnostic, contains('no MOVING echo'));
+
+    // With MOVING: points to power / driver / EMI during movement.
+    final withEcho = dialect.jog(MachineAxis.x, 1.0);
+    await pumpEventQueue();
+    dialect.onLine('MOVING');
+    await expectLater(withEcho, throwsA(isA<TimeoutException>()));
+    expect(dialect.lastDiagnostic, contains('Nano received the move (MOVING)'));
+  });
 }
